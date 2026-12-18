@@ -1,0 +1,31 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><title>Açu 3D</title>
+<style>@font-face{font-family:IS;src:url(InstrumentSerif-normal-400.woff2)}@font-face{font-family:PS;src:url(IBMPlexSans-normal-400.woff2)}html,body{margin:0;height:100%;background:#04140f;color:#e9f5ee;font-family:PS,-apple-system,Roboto,sans-serif;overflow:hidden}
+#t{position:absolute;top:12px;left:14px;font:400 30px IS,Georgia,serif;pointer-events:none}#t small{display:block;font:13px PS,-apple-system,Roboto;color:#a9c4b6;margin-top:3px}
+#c{position:absolute;top:70px;left:14px;display:flex;flex-wrap:wrap;gap:8px;max-width:92%}#c button{font:500 14px PS,-apple-system,Roboto;border-radius:18px;padding:7px 13px;border:1px solid #1d4a3b;background:#0a241c;color:#e9f5ee}
+#c button.on{border-color:var(--k);box-shadow:inset 0 0 0 1px var(--k)}#c button i{display:inline-block;width:10px;height:10px;border-radius:5px;background:var(--k);margin-right:6px}
+#l{position:absolute;bottom:12px;left:14px;right:14px;font:13px PS,-apple-system,Roboto;color:#a9c4b6;pointer-events:none}</style>
+<script src="three.min.js"></script><script src="OrbitControls.js"></script><script src="acu_grade.js"></script></head><body>
+<div id="t">Aquífero Açu, Potiguar (RN/CE)<small>Arraste para girar · role ou pinça para ampliar · relevo exagerado 30×</small></div>
+<div id="c"><button id="bt" class="on" style="--k:#c9a36b"><i></i>Terreno</button><button id="ba" class="on" style="--k:#7dd3fc"><i></i>Topo do Açu</button><button id="bb" class="on" style="--k:#8a96a3"><i></i>Base</button><button id="bp" class="on" style="--k:#ffffff"><i></i>Poços</button><button id="bs" style="--k:#3ddc9b">Separar camadas</button></div>
+<div id="l">451 poços com o topo lido em pastas públicas da ANP · grade horizontal de 1 × 1 km · base ainda não validada (±84 m)</div>
+<script>
+const W=G.w,H=G.h,E=0.03; const sc=new THREE.Scene(); sc.background=new THREE.Color(0x04140f);
+const cam=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,1,8000); cam.position.set(-60,230,300); if(innerWidth<innerHeight) cam.position.multiplyScalar(2.1);
+const r=new THREE.WebGLRenderer({antialias:true}); r.setPixelRatio(Math.min(devicePixelRatio,2)); r.setSize(innerWidth,innerHeight); document.body.appendChild(r.domElement);
+const ramp=(z,a,b)=>{const t=Math.min(1,Math.max(0,(z-a)/(b-a))); return new THREE.Color(0xa78bfa).lerp(new THREE.Color(0x7dd3fc),Math.min(1,t*2)).lerp(new THREE.Color(0x3ddc9b),Math.max(0,t*2-1))};
+function camada(arr,cor,fun){const g=new THREE.PlaneGeometry(W,H,W-1,H-1); g.rotateX(-Math.PI/2); const p=g.attributes.position, col=new Float32Array(p.count*3), idx=[];
+ for(let i=0;i<p.count;i++){const x=i%W,y=H-1-Math.floor(i/W),v=arr[y*W+x]; p.setY(i,v==null?0:v*E); const c=fun?fun(v??0):new THREE.Color(cor); col.set([c.r,c.g,c.b],i*3)}
+ const ix=g.index.array, keep=[]; for(let k=0;k<ix.length;k+=3){const ok=[ix[k],ix[k+1],ix[k+2]].every(i=>{const x=i%W,y=H-1-Math.floor(i/W);return arr[y*W+x]!=null}); if(ok) keep.push(ix[k],ix[k+1],ix[k+2])}
+ g.setIndex(keep); g.setAttribute('color',new THREE.BufferAttribute(col,3)); g.computeVertexNormals();
+ return new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:fun?1:.55}))}
+const T=camada(G.terreno,0xc9a36b), A=camada(G.topo,null,v=>ramp(v,-700,250)), B=camada(G.base,0x8a96a3); [T,A,B].forEach(m=>sc.add(m)); T.material.opacity=.28; T.material.depthWrite=false; B.material.opacity=.5;
+const lin=[]; G.pocos.forEach(p=>{const x=p[0]-W/2, z=-(p[1]-H/2), yi=Math.round(p[1]), xi=Math.round(p[0]); const ter=G.terreno[(H-1-yi)*W+xi]; const y0=(ter??0)*E, y1=p[2]*E; lin.push(x,y0,z,x,y1,z)});
+const pg=new THREE.BufferGeometry(); pg.setAttribute('position',new THREE.Float32BufferAttribute(lin,3)); const P=new THREE.LineSegments(pg,new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.7})); sc.add(P);
+sc.add(new THREE.AmbientLight(0xffffff,.65)); const d=new THREE.DirectionalLight(0xffffff,.85); d.position.set(-1,2,1); sc.add(d);
+const ct=new THREE.OrbitControls(cam,r.domElement); ct.enableDamping=true; ct.target.set(0,-6,0);
+let sep=0; const lig=(b,o)=>document.getElementById(b).onclick=e=>{o.visible=!o.visible;e.currentTarget.classList.toggle('on',o.visible)};
+lig('bt',T);lig('ba',A);lig('bb',B);lig('bp',P);
+document.getElementById('bs').onclick=e=>{sep=sep?0:1;e.currentTarget.classList.toggle('on',!!sep);T.position.y=sep*28;B.position.y=-sep*28;P.position.y=sep*14};
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)});
+(function loop(){ct.update();r.render(sc,cam);requestAnimationFrame(loop)})();
+</script></body></html>
